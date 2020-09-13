@@ -65,3 +65,65 @@ We see that t-SNE visualizations are pretty jumpy when we consider how the diffe
 On the other hand, we see that UMAP has pretty good global topology preservation throughout, but still, we see flips and rotations. Using random initialization maybe even worse, but why use random initialization when you have faster convergence and arguably better global topology preservation with Spectral Embedding? 
 
 SONG can pretty much keep the clusters intact as we present new data. If we zoom close enough we will see clusters getting refined, but for this demonstration, we consider the global topology preservation. 
+
+## Case 2: Heterogeneous Increments
+
+```python
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.decomposition import PCA
+from np_SONG import SONG
+from mpl_toolkits.mplot3d import Axes3D
+from umap import UMAP
+from sklearn.manifold import TSNE
+
+samplesize = 60000
+X_t = np.array(pd.read_csv('~/data/fashionmnist/fashion-mnist_train.csv')).astype(float)
+c_t = X_t[: samplesize, 0].astype(float)
+perm = np.random.permutation(samplesize)
+X_t = PCA(20, random_state=1).fit_transform(
+    X_t[:samplesize, 1:].astype(float))
+X_t -= X_t.min()
+X_t /= X_t.max()
+
+n_batches = 5
+
+class_samples = np.random.permutation(10)
+
+batches = [np.where(np.logical_or(c_t == class_samples[i] ,c_t == class_samples[i+5]))[0] for i in range(n_batches)]
+
+models = [SONG(spread_factor=0.4, agility=1., n_neighbors=3, fvc_growth=1.1), UMAP(), TSNE()]
+
+fig = plt.figure(figsize=(20, 30))
+
+for m_ix in range(len(models)):
+    model = models[m_ix]
+    ax = fig.add_subplot(311 + m_ix, projection='3d')
+    ax.grid(False)
+    ax.xaxis.pane.fill = False
+    ax.yaxis.pane.fill = False
+    ax.zaxis.pane.fill = False
+    for i in range(n_batches):
+
+        if i == 0:
+            X = X_t[batches[i]]
+            c = c_t[batches[i]]
+        else:
+            X = np.append(X, X_t[batches[i]], axis=0)
+            c = np.append(c, c_t[batches[i]])
+
+        order = np.random.permutation(X.shape[0])
+        X = X[order]
+        c = c[order]
+        Y = model.fit_transform(X) + np.array([i * 2, 0])
+        Y0 = np.ones(len(Y)) * i * 4
+        ax.scatter(Y0, Y.T[0] + 25 * i, Y.T[1], c=plt.cm.Spectral(c / 10.), alpha=0.2, s=1)
+        ax.text(Y0[0], Y.T[0].mean() + 25 * i, Y.T[1].max() + 6, 'n = {}'.format(len(X)))
+
+plt.show()
+```
+
+Now that we sample class-by-class, we will expect to see heterogeneous increments. 
+
+![Heterogeneous Increments](https://i.ibb.co/KsfxDwv/fashion-MNIST-perspective-heterogeneous.png)
